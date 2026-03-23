@@ -12,6 +12,12 @@ from src.chatbot.chatbot_service import ChatbotService
 def load_chatbot():
     return ChatbotService()
 
+# Initialize training components
+@st.cache_resource
+def load_trainer():
+    from src.training.trainer import ModelTrainer
+    return ModelTrainer()
+
 # Page configuration
 st.set_page_config(
     page_title="LogSense AI Chatbot",
@@ -64,6 +70,10 @@ if 'analysis_history' not in st.session_state:
     st.session_state.analysis_history = []
 if 'input_text' not in st.session_state:
     st.session_state.input_text = ""
+if 'model_type' not in st.session_state:
+    st.session_state.model_type = "groq"  # groq, custom, mock
+if 'custom_model_path' not in st.session_state:
+    st.session_state.custom_model_path = "models/logsense_classifier"
 
 # Load chatbot
 chatbot = load_chatbot()
@@ -74,9 +84,58 @@ st.markdown("---")
 
 # Sidebar
 with st.sidebar:
-    st.header("📊 Log Analysis Options")
+    st.header("� Configuration")
+    
+    # Model selection
+    st.markdown("### 🤖 Analysis Model")
+    model_type = st.selectbox(
+        "Choose Analysis Model:",
+        ["groq", "custom", "mock"],
+        index=["groq", "custom", "mock"].index(st.session_state.model_type),
+        help="Select which model to use for log analysis"
+    )
+    
+    if model_type != st.session_state.model_type:
+        st.session_state.model_type = model_type
+        if model_type == "custom":
+            chatbot.analyzer.switch_to_custom_model(st.session_state.custom_model_path)
+        elif model_type == "groq":
+            chatbot.analyzer.switch_to_groq()
+        st.rerun()
+    
+    # Custom model settings
+    if model_type == "custom":
+        st.markdown("### 📂 Custom Model Settings")
+        custom_path = st.text_input(
+            "Model Path:",
+            value=st.session_state.custom_model_path,
+            help="Path to trained custom model"
+        )
+        
+        if custom_path != st.session_state.custom_model_path:
+            st.session_state.custom_model_path = custom_path
+            chatbot.analyzer.switch_to_custom_model(custom_path)
+            st.rerun()
+        
+        # Model training button
+        if st.button("🎯 Train New Model", type="secondary"):
+            st.session_state.show_training = True
+            st.rerun()
+    
+    # Model info
+    model_info = chatbot.analyzer.get_model_info()
+    st.markdown("### 📊 Model Status")
+    st.info(f"""
+    **Type:** {model_info['type'].upper()}  
+    **Status:** {model_info['status']}  
+    **Model:** {model_info.get('model', 'N/A')}
+    """)
+    
+    st.markdown("---")
     
     # Analysis mode
+    st.markdown("### 📊 Log Analysis Options")
+    
     analysis_mode = st.selectbox(
         "Analysis Mode:",
         ["Real-time Analysis", "Batch Analysis"],
@@ -98,7 +157,145 @@ with st.sidebar:
     st.metric("Chat Messages", len(st.session_state.messages))
 
 # Main content area
-col1, col2 = st.columns([2, 1])
+if st.session_state.get('show_training', False):
+    st.header("🎯 Model Training")
+    st.markdown("Train a custom model on your own log data or use the sample dataset.")
+    
+    col1, col2 = st.columns([2, 1])
+    
+    with col1:
+        st.markdown("### 📝 Training Configuration")
+        
+        # Dataset option
+        dataset_option = st.radio(
+            "Dataset Source:",
+            ["Sample Dataset", "Custom Dataset"],
+            help="Choose whether to use sample data or your own dataset"
+        )
+        
+        if dataset_option == "Custom Dataset":
+            dataset_file = st.file_uploader(
+                "Upload your dataset (JSON format)",
+                type=['json'],
+                help="Upload a JSON file with logs and labels"
+            )
+            
+            if dataset_file:
+                # Save uploaded file
+                import tempfile
+                with tempfile.NamedTemporaryFile(delete=False, suffix='.json') as tmp:
+                    tmp.write(dataset_file.getvalue())
+                    dataset_path = tmp.name
+                    st.success(f"Dataset uploaded: {dataset_file.name}")
+        else:
+            dataset_path = None
+        
+        # Training parameters
+        col_a, col_b = st.columns(2)
+        with col_a:
+            model_name = st.text_input(
+                "Model Name:",
+                value="logsense_classifier",
+                help="Name for your trained model"
+            )
+        
+        with col_b:
+            test_size = st.slider(
+                "Test Split (%):",
+                min_value=10,
+                max_value=50,
+                value=20,
+                help="Percentage of data to use for testing"
+            ) / 100
+        
+        # Training button
+        if st.button("🚀 Start Training", type="primary"):
+            with st.spinner("Training model... This may take a few minutes."):
+                try:
+                    trainer = load_trainer()
+                    results = trainer.train_pipeline(
+                        dataset_path=dataset_path,
+                        test_size=test_size,
+                        model_name=model_name
+                    )
+                    
+                    if 'error' in results:
+                        st.error(f"Training failed: {results['error']}")
+                    else:
+                        st.success("🎉 Training completed successfully!")
+                        
+                        # Display results
+                        st.markdown("### 📊 Training Results")
+                        col_metrics1, col_metrics2 = st.columns(2)
+                        
+                        with col_metrics1:
+                            st.metric("Training Samples", results['training_samples'])
+                            st.metric("Testing Samples", results['testing_samples'])
+                        
+                        with col_metrics2:
+                            if 'evaluation' in results:
+                                eval_results = results['evaluation']
+                                st.metric("Category Accuracy", f"{eval_results['overall_accuracy']['category']:.3f}")
+                                st.metric("Severity Accuracy", f"{eval_results['overall_accuracy']['severity']:.3f}")
+                        
+                        # Update session state
+                        st.session_state.custom_model_path = results['model_path']
+                        st.session_state.model_type = "custom"
+                        chatbot.analyzer.switch_to_custom_model(results['model_path'])
+                        
+                        # Show download button
+                        st.markdown("### 💾 Model Files")
+                        st.info(f"Model saved to: `{results['model_path']}")
+                        
+                except Exception as e:
+                    st.error(f"Training error: {e}")
+    
+    with col2:
+        st.markdown("### 📋 Dataset Format")
+        st.markdown("""
+        **JSON Format:**
+        ```json
+        {
+          "logs": ["ERROR: Database failed", "WARNING: High memory"],
+          "labels": [
+            {
+              "category": "database",
+              "severity": "high",
+              "root_cause": "Connection failure",
+              "suggested_fixes": ["Check server", "Verify credentials"]
+            }
+          ]
+        }
+        ```
+        
+        **Categories:**
+        - database
+        - network  
+        - memory
+        - security
+        - filesystem
+        - application
+        
+        **Severity Levels:**
+        - low, medium, high, critical
+        """)
+        
+        st.markdown("### 💡 Tips")
+        st.markdown("""
+        - Start with sample dataset to test
+        - More data = better accuracy
+        - Balance categories for best results
+        - Label consistently
+        """)
+    
+    # Back button
+    if st.button("🔙 Back to Chat"):
+        st.session_state.show_training = False
+        st.rerun()
+
+else:
+    # Normal chat interface
+    col1, col2 = st.columns([2, 1])
 
 with col1:
     st.header("💬 Chat Interface")

@@ -95,9 +95,12 @@ User Input (Logs) → Streamlit UI → FastAPI API → Chatbot Service → Log A
 - ✅ **Session Management**: Persistent chat history and analysis tracking
 
 ### Advanced Features
-- 🎯 **Sample Templates**: Pre-configured log scenarios for testing
-- 📊 **Statistics Dashboard**: Usage metrics and analysis history
-- 🔄 **Batch Processing**: Handle multiple log entries simultaneously
+- 🎯 **Custom Model Training**: Train models on your own log data
+- 🤖 **Multiple AI Models**: Switch between Groq AI and custom models
+- 🔄 **Model Comparison**: Compare performance between different models
+- 📊 **Training Interface**: Web-based model training and evaluation
+- 🎓 **Sample Datasets**: Pre-configured log scenarios for testing
+- 📈 **Performance Metrics**: Accuracy tracking and model evaluation
 - 🛡️ **Security**: API key management and secure communication
 - 📱 **Responsive Design**: Mobile-friendly web interface
 
@@ -176,21 +179,52 @@ streamlit run streamlit_app.py --server.port 8501 --server.address 0.0.0.0
 
 ### Web Interface (Recommended)
 
-1. **Start the Streamlit App**:
+1. **Start** Streamlit App:
    ```bash
    streamlit run streamlit_app.py --server.port 8501 --server.address 0.0.0.0
    ```
 
 2. **Open Browser**: Navigate to `http://localhost:8501`
 
-3. **Interact with Chatbot**:
+3. **Choose Analysis Model**:
+   - **Groq AI**: Use Llama 3.3 70B for analysis
+   - **Custom Model**: Use your trained model
+   - **Mock**: Fallback for testing
+
+4. **Train Custom Model** (Optional):
+   - Click "🎯 Train New Model" in sidebar
+   - Use sample dataset or upload your own
+   - Monitor training progress
+   - Switch to custom model when complete
+
+5. **Interact with Chatbot**:
    - Use sample log templates for quick testing
-   - Paste your own log data in the chat interface
+   - Paste your own log data in chat interface
    - Review analysis results and suggestions
+
+### Command Line Training
+
+1. **Train with Sample Data**:
+   ```bash
+   python train_model.py --create-sample
+   ```
+
+2. **Train with Custom Dataset**:
+   ```bash
+   python train_model.py --dataset /path/to/dataset.json
+   ```
+
+3. **Advanced Training Options**:
+   ```bash
+   python train_model.py \
+     --dataset /path/to/data.json \
+     --model-name my_custom_model \
+     --test-size 0.3
+   ```
 
 ### REST API
 
-1. **Start the API Server**:
+1. **Start** API Server:
    ```bash
    python -m uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
    ```
@@ -203,6 +237,16 @@ streamlit run streamlit_app.py --server.port 8501 --server.address 0.0.0.0
         -H "Content-Type: application/json" \
         -d '["ERROR: Database connection failed", "WARNING: High memory usage detected"]'
    ```
+
+### Model Training
+
+For detailed training instructions, see [TRAINING.md](TRAINING.md):
+
+- 📊 **Dataset Preparation**: Format and labeling guidelines
+- 🎯 **Training Pipeline**: Step-by-step process
+- 📈 **Performance Evaluation**: Metrics and benchmarks
+- 🔧 **Configuration**: Parameters and settings
+- 🛠️ **Advanced Usage**: Custom datasets and fine-tuning
 
 ## 📝 Example Usage
 
